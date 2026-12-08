@@ -662,7 +662,7 @@ function RemoteHostDialog({
                   </div>
                   <p className="mt-0.5 mb-0 truncate text-xs text-subtext" dir="ltr">
                     {address}
-                    {(liveSession.buildId ?? liveSession.version) && ` · OpenResearch ${liveSession.buildId ?? liveSession.version}`}
+                    {(liveSession.buildId ?? liveSession.version) && ` · OpenScientist ${liveSession.buildId ?? liveSession.version}`}
                   </p>
                 </div>
               </div>

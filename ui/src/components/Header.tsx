@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { WorkspaceDomContext } from "../WorkspaceDom";
 import { useWorkspace } from "../workspace";
 import { DirectionProvider } from "@base-ui/react/direction-provider";
@@ -30,13 +30,18 @@ export function SidebarToggle({ open, onClick, className }: { open: boolean; onC
   );
 }
 
-export function RailHeader({ onCollapse }: { onCollapse?: () => void }) {
+export function RailHeader({ onCollapse, actions }: { onCollapse?: () => void; actions?: ReactNode }) {
   return (
-    <div className="rail-brand mac-titlebar-spacer flex h-12 shrink-0 items-center gap-1.5 ps-2.5 pe-2 max-md:ps-1 mac-titlebar:h-titlebar mac-titlebar:ps-[calc(var(--spacing-titlebar-toggle)+2.375rem)]">
-      {/* The macOS app keeps one toggle beside the traffic lights for both states. */}
-      {onCollapse && <SidebarToggle open onClick={onCollapse} className="mac-titlebar:hidden" />}
-      <Brand />
-    </div>
+    <>
+      <div data-titlebar-drag className="mac-titlebar-spacer flex h-12 shrink-0 items-center ps-1 mac-titlebar:h-titlebar">
+        {onCollapse && <SidebarToggle open onClick={onCollapse} className="md:hidden mac-titlebar:hidden" />}
+      </div>
+      <div className="rail-brand flex h-9 shrink-0 items-center gap-1 ps-3.5 pe-2">
+        <Brand />
+        <span className="flex-1" />
+        {actions}
+      </div>
+    </>
   );
 }
 
@@ -88,19 +93,19 @@ function Brand() {
           delay={300}
           closeDelay={150}
           type="button"
-          aria-label={badge ? `OpenResearch ${badge}` : "OpenResearch"}
-          className="flex min-w-0 items-center gap-1.5 rounded-sm text-sm font-medium text-text outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-focus focus-visible:outline-offset-2"
+          aria-label={badge ? `OpenScientist ${badge}` : "OpenScientist"}
+          className="flex min-w-0 items-center gap-2 rounded-sm text-lg font-semibold text-text outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-focus focus-visible:outline-offset-2"
         >
-          <span className="size-4.5 shrink-0"><BrandMark fill={dev ? "var(--accent-orange)" : undefined} /></span>
+          <span className="size-5 shrink-0"><BrandMark /></span>
           {/* The name wraps onto a clipped second line when it can't fit whole, leaving the logo and badge. */}
-          <span className="flex h-5 min-w-0 flex-row-reverse flex-wrap content-start items-center justify-end overflow-hidden">
+          <span className="flex h-7 min-w-0 flex-row-reverse flex-wrap content-start items-center justify-end overflow-hidden">
             {badge ? <Badge size="small" className="shrink-0">{badge}</Badge> : <span />}
-            <span className={`whitespace-nowrap ${badge ? "me-1.5" : ""}`}>OpenResearch</span>
+            <span className={`whitespace-nowrap ${badge ? "me-1.5" : ""}`}>OpenScientist</span>
           </span>
         </Popover.Trigger>
         <Popover.Portal container={portalContainer}>
           <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-50">
-            <Popover.Popup aria-label="OpenResearch" className={`${import.meta.env.DEV ? "w-[36rem]" : "w-max"} ${capturing ? "opacity-0" : ""} min-w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-background p-3 text-sm text-text shadow-menu outline-none`}>
+            <Popover.Popup aria-label="OpenScientist" className={`${import.meta.env.DEV ? "w-[36rem]" : "w-max"} ${capturing ? "opacity-0" : ""} min-w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-background p-3 text-sm text-text shadow-menu outline-none`}>
               <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
                 <dt className="text-subtext">{m.settings_page_version()}</dt>
                 <dd className="m-0 flex items-center justify-between gap-3">

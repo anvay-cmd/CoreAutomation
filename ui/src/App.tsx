@@ -43,6 +43,7 @@ import {
   type PlanViewDef,
   type SubagentViewDef,
   type SideChatViewDef,
+  type BrowserTabDef,
   type CodeTabDef,
   sameCodeTab,
   type RightTab,
@@ -75,6 +76,8 @@ import {
   MessagesSquare,
   Minimize2,
   Package,
+  Plus,
+  Globe,
   ScrollText,
   Terminal,
   Users,
@@ -95,6 +98,7 @@ import {
   type SwarmDetail,
 } from "./api";
 import { WorkspaceTools } from "./components/WorkspaceTools";
+import { BrowserTab, closeBrowserView, type BrowserPageState } from "./components/BrowserTab";
 import { ProjectTerminal } from "./components/ProjectTerminal";
 import { SettingsCommandTerminal } from "./components/SshConnectTerminal";
 import { isWindowsDrivePath } from "./markdownTarget";
@@ -465,6 +469,8 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     return state;
   };
   const [sideTabs, setSideTabs] = useState<SideChatViewDef[]>([]);
+  const [browserTabs, setBrowserTabs] = useState<BrowserTabDef[]>([]);
+  const [browserPages, setBrowserPages] = useState<Record<string, BrowserPageState | undefined>>({});
   const [codeTabs, setCodeTabs] = useState<CodeTabDef[]>([]);
   const [contentTabOrder, setContentTabOrderState] = useState<string[]>([]);
   const [previewTab, setPreviewTabState] = useState<RightTab | null>(null);
@@ -680,6 +686,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     planTabs,
     subagentTabs,
     sideTabs,
+    browserTabs,
     codeTabs,
     contentTabOrder,
     previewTab,
@@ -690,7 +697,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     panelOpen,
     panelMax,
     treeViewport,
-  }), [rightTab, tabHistory, experimentsTabOpen, filesTabOpen, artifactsTabOpen, terminalTabOpen, terminalId, expTabs, fileTabs, planTabs, subagentTabs, sideTabs, codeTabs, contentTabOrder, previewTab, filesView, filesToggled, selectedRunId, scope, panelOpen, panelMax, treeViewport]);
+  }), [rightTab, tabHistory, experimentsTabOpen, filesTabOpen, artifactsTabOpen, terminalTabOpen, terminalId, expTabs, fileTabs, planTabs, subagentTabs, sideTabs, browserTabs, codeTabs, contentTabOrder, previewTab, filesView, filesToggled, selectedRunId, scope, panelOpen, panelMax, treeViewport]);
   currentRightPaneStateRef.current = rightPaneState;
   const getFileScroll = useCallback(() => Object.fromEntries(fileScrollPositionsRef.current), []);
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -712,6 +719,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     setPlanTabs((current) => current === state.planTabs ? current : state.planTabs.map((tab) => ({ ...tab, plan: current.find((item) => item.sessionId === tab.sessionId && item.promptId === tab.promptId)?.plan ?? "" })));
     setSubagentTabs(state.subagentTabs);
     setSideTabs(state.sideTabs);
+    setBrowserTabs(state.browserTabs);
     setCodeTabs(state.codeTabs);
     setContentTabOrder(state.contentTabOrder);
     setPreviewTab(state.previewTab);
@@ -844,7 +852,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
   useEffect(() => {
     const name = startupError || uiState === null || !activeProject ? null : projectLabel(activeProject);
     const machine = runtime.kind === "ssh" ? `${autoDir(machineName(runtime.session.host))} — ` : "";
-    document.title = name ? `${machine}${autoDir(name)} — OpenResearch` : `${machine}OpenResearch`;
+    document.title = name ? `${machine}${autoDir(name)} — OpenScientist` : `${machine}OpenScientist`;
   }, [startupError, uiState, activeProject, runtime, machineName]);
 
   const projectIdRef = useRef(projectId);
@@ -1228,6 +1236,23 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     openRightTab(tab, "keepOpen");
   }, [openRightTab]);
 
+  const openBrowserTab = useCallback((url = "") => {
+    const tab: BrowserTabDef = { kind: "browser", tabId: crypto.randomUUID(), url };
+    setBrowserTabs((prev) => [...prev, tab]);
+    openRightTab(tab, "keepOpen");
+  }, [openRightTab]);
+  useEffect(() => {
+    const update = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const page = event.detail as BrowserPageState;
+      setBrowserPages((prev) => ({ ...prev, [page.id]: { ...prev[page.id], error: undefined, ...page } }));
+      const { url } = page;
+      if (url && page.loading === false) setBrowserTabs((prev) => prev.some((tab) => tab.tabId === page.id && tab.url !== url) ? prev.map((tab) => tab.tabId === page.id ? { ...tab, url } : tab) : prev);
+    };
+    window.addEventListener("orx:browser", update);
+    return () => window.removeEventListener("orx:browser", update);
+  }, []);
+
   const [sideComposerFocusNonce, setSideComposerFocusNonce] = useState(0);
   const focusSideTab = useCallback((sessionId: string | null) => {
     setSideComposerFocusNonce((nonce) => nonce + 1);
@@ -1513,6 +1538,12 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
   }, [focusSideTab, workspaceScope, openSideChat, isCurrentScope, deletedSessionIds, setScopedQueryData, listChatSessionsQuery, queryClient, getChatMessagesQuery, sendChatMessage]);
 
   const closeSideTab = forgetSideTab;
+  const closeBrowserTab = useCallback((tab: BrowserTabDef) => {
+    closeBrowserView(tab.tabId);
+    setBrowserTabs((prev) => prev.filter((item) => item.tabId !== tab.tabId));
+    setBrowserPages((prev) => ({ ...prev, [tab.tabId]: undefined }));
+    forgetRightTab(tab, rightTabKey(rightTab) === rightTabKey(tab));
+  }, [forgetRightTab, rightTab]);
 
   const [spawnMeta, setSpawnMeta] = useState<Partial<Record<string, { label: string; running: boolean }>>>({});
   useEffect(() => {
@@ -1702,6 +1733,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     else if ("kind" in rightTab) {
       if (rightTab.kind === "plan") closePlanTab(rightTab);
       else if (rightTab.kind === "side") closeSideTab(rightTab);
+      else if (rightTab.kind === "browser") closeBrowserTab(rightTab);
       else closeSubagentTab(rightTab);
     } else if ("path" in rightTab) void closeFileTab(rightTab);
     else closeExperimentTab(rightTab);
@@ -1849,6 +1881,10 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     typeof rightTab === "object" && "kind" in rightTab && rightTab.kind === "side"
       ? rightTab
       : null;
+  const browserTab =
+    typeof rightTab === "object" && "kind" in rightTab && rightTab.kind === "browser"
+      ? browserTabs.find((tab) => tab.tabId === rightTab.tabId) ?? null
+      : null;
   const activeSwarmSideCtx = useMemo<SwarmBoardContextValue | null>(
     () =>
       activeSwarmDetail && sideTab?.sessionId
@@ -1877,14 +1913,15 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
   const codeTab = requestedCodeTab
     ? (codeTabs.find((tab) => sameCodeTab(tab, requestedCodeTab)) ?? null)
     : null;
-  let activeWorkspaceView: "files" | "artifacts" | "experiments" | "terminal" | null = null;
+  let activeWorkspaceView: "files" | "artifacts" | "experiments" | "terminal" | "browser" | null = null;
   if (panelOpen && !activeSwarmTab) {
     if (expTab || codeTab) activeWorkspaceView = "experiments";
     else if (fileTab) activeWorkspaceView = fileTab.source === "artifacts" ? "artifacts" : "files";
+    else if (browserTab) activeWorkspaceView = "browser";
     else if (rightTab === "files" || rightTab === "artifacts" || rightTab === "experiments" || rightTab === "terminal") activeWorkspaceView = rightTab;
   }
   const contentTabByKey = new Map<string, ContentTab>();
-  for (const tab of [...expTabs, ...fileTabs, ...planTabs, ...subagentTabs, ...sideTabs, ...codeTabs]) {
+  for (const tab of [...expTabs, ...fileTabs, ...planTabs, ...subagentTabs, ...sideTabs, ...browserTabs, ...codeTabs]) {
     contentTabByKey.set(rightTabKey(tab), tab);
   }
   const leadingContentKey = onboardingOverviewTab
@@ -2000,6 +2037,21 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
         />
       );
     }
+    if ("kind" in tab && tab.kind === "browser") {
+      const page = browserPages[tab.tabId];
+      return (
+        <ClosableTab
+          shortcut={tabShortcut(tab)}
+          key={rightTabKey(tab)}
+          active={!activeSwarmTab && browserTab !== null && browserTab.tabId === tab.tabId}
+          label={page?.title?.trim() || (tab.url ? new URL(tab.url).hostname : m.browser_new_tab())}
+          shimmer={page?.loading ?? false}
+          icon={<Globe size={12} className="shrink-0" />}
+          onSelect={() => selectRightTab(tab)}
+          onClose={() => closeBrowserTab(tab)}
+        />
+      );
+    }
     if ("kind" in tab) {
       return (
         <ClosableTab
@@ -2075,15 +2127,12 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
   const conversationLoading = !conversationError && (!workspaceLoaded || sessions === null);
   const retryConversation = () => { retryWorkspace(); void sessionsQuery.refetch(); };
 
-  const railHeader = (
-    <RailHeader
-      onCollapse={() => {
-        focusAfterRailChange.current = "show";
-        if (mobile) setMobileRailOpen(false);
-        else setRailOpen(false);
-      }}
-    />
-  );
+  const collapseRail = () => {
+    focusAfterRailChange.current = "show";
+    if (mobile) setMobileRailOpen(false);
+    else setRailOpen(false);
+  };
+  const railHeader = (actions: React.ReactNode) => <RailHeader onCollapse={collapseRail} actions={actions} />;
 
   return (
     <div className="app relative flex flex-col h-full">
@@ -2108,6 +2157,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
             contentError={conversationError || null}
             onRetryContent={retryConversation}
             railHeader={railHeader}
+            onCollapseRail={collapseRail}
             railOpen={railVisible}
             railWidth={railWidth}
             onResizeRail={resizeRail}
@@ -2223,6 +2273,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
             onChanges={() => focusOpenedTab("files", () => { setFilesView("changes"); openWorktreeTab(); })}
             onFiles={() => focusOpenedTab("files", () => { setFilesView("files"); openWorktreeTab(); })}
             onTerminal={() => focusOpenedTab("terminal", openTerminalTab)}
+            onBrowser={() => { const open = browserTabs.at(-1); if (open) selectRightTab(open); else openBrowserTab(); }}
             findOpen={mainFind[0] !== null}
             onFind={() => mainFind[1](Date.now())}
             onArtifacts={() => focusOpenedTab("artifacts", openArtifactsTab)}
@@ -2244,7 +2295,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
               title={panelMax ? m.app_drag_to_restore_panel() : m.app_drag_to_resize_panel()}
               onPointerDown={resizePanel}
             />}
-            <div className={`tabs relative flex items-end gap-0 pt-1 pe-1.5 pb-0 ps-2 h-10 mac-titlebar:h-titlebar bg-background shrink-0 after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border ${panelMax ? "mac-titlebar:ps-titlebar-controls" : ""}`}>
+            <div className={`tabs relative flex items-center gap-0 pe-1.5 ps-2 h-11 mac-titlebar:h-titlebar bg-background shrink-0 ${panelMax ? "mac-titlebar:ps-titlebar-controls" : ""}`}>
               <TabStrip activeKey={activeSwarmTab ? activeSwarmTab.key : rightTabKey(rightTab)}>
                 {shownSwarmTabs.map(({ key, swarmId, member }) => {
                   const session = member ? sessionsQuery.data?.find((item) => item.id === member.sessionId) : undefined;
@@ -2273,6 +2324,11 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
                 })}
               </TabStrip>
               <div className="panel-controls inline-flex items-center gap-0.5 self-center py-0 px-1.5 shrink-0">
+                <Tooltip interactive content={m.browser_new_tab()}>
+                  <IconButton aria-label={m.browser_new_tab()} onClick={() => openBrowserTab()}>
+                    <Plus size={15} />
+                  </IconButton>
+                </Tooltip>
                 <Tooltip interactive content={panelMax ? m.app_restore_panel() : m.app_expand_panel()}>
                   <IconButton
                     aria-label={panelMax ? m.app_restore_panel() : m.app_expand_panel()}
@@ -2372,7 +2428,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
                   </SwarmBoardContext>
                 </div>
               </TabBody>
-            ) : rightTab === "terminal" && terminalTabOpen ? null : !pane || !workspaceReady || ((pane.kind === "experiment" || pane.kind === "code") && !experimentDataReady) || (pane.kind === "experiment" && pane.runId && !runDataReady) ? (
+            ) : (rightTab === "terminal" && terminalTabOpen) || pane?.kind === "browser" ? null : !pane || !workspaceReady || ((pane.kind === "experiment" || pane.kind === "code") && !experimentDataReady) || (pane.kind === "experiment" && pane.runId && !runDataReady) ? (
               <TabBody><Spinner /></TabBody>
             ) : (expTab && (!tabExperiment || (selectedRunId && !runs.some((run) => run.id === selectedRunId && run.experimentId === expTab.id))))
               || (requestedCodeTab && !codeExperiment)
@@ -2858,6 +2914,17 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
                     }
                   />
                 )}
+              </TabBody>
+            )}
+            {browserTab && !activeSwarmTab && (
+              <TabBody>
+                <BrowserTab
+                  key={browserTab.tabId}
+                  id={browserTab.tabId}
+                  url={browserTab.url}
+                  page={browserPages[browserTab.tabId]}
+                  onNavigate={(url) => setBrowserTabs((prev) => prev.map((tab) => tab.tabId === browserTab.tabId ? { ...tab, url } : tab))}
+                />
               </TabBody>
             )}
             {terminalTabOpen && setupRun && (

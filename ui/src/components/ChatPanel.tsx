@@ -101,6 +101,7 @@ import { autoDir, fmtBytes, fmtClock, ltr } from "../i18n";
 import { useLocale } from "../locale";
 import {
   ArrowDown,
+  ArrowUp,
   ArrowRightLeft,
   ArrowUpRight,
   Bell,
@@ -112,14 +113,18 @@ import {
   ChevronRight,
   CircleX,
   Clock,
-  CornerDownLeft,
   Copy,
   Link,
   FileText,
   FlaskConical,
   MessageCircleQuestion,
+  Folder,
   FolderPlus,
   Plus,
+  Bot,
+  Cpu,
+  House,
+  Settings,
   SquarePen,
   CircleCheck,
   Gauge,
@@ -873,7 +878,7 @@ const PLAN_RESOLVED_CLASS_NAME = [
   "[&_summary_.plan-chevron]:ease-standard [&[open]_summary_.plan-chevron]:rotate-90",
 ].join(" ");
 
-const USER_MESSAGE_BUBBLE_CLASS_NAME = "bg-panel rounded-2xl py-2.5 px-4 text-base leading-normal whitespace-pre-wrap wrap-anywhere";
+const USER_MESSAGE_BUBBLE_CLASS_NAME = "bg-panel rounded-(--radius-bubble) py-2.5 px-4.5 text-base leading-normal whitespace-pre-wrap wrap-anywhere";
 
 function riseIntoPlace(
   threadRef: React.RefObject<HTMLElement | null>,
@@ -4550,6 +4555,7 @@ export function ChatPanel({
   contentError = null,
   onRetryContent,
   railHeader,
+  onCollapseRail,
   railWidth,
   onResizeRail,
   railOpen,
@@ -4602,7 +4608,8 @@ export function ChatPanel({
   contentLoading?: boolean;
   contentError?: string | null;
   onRetryContent?: () => void;
-  railHeader?: React.ReactNode;
+  railHeader?: (actions: React.ReactNode) => React.ReactNode;
+  onCollapseRail?: () => void;
   railWidth?: number;
   onResizeRail?: (event: React.PointerEvent) => void;
   railOpen: boolean;
@@ -8020,27 +8027,12 @@ export function ChatPanel({
   };
 
   const rail = (
-    <aside style={mobileRail ? undefined : { width: railWidth }} className="session-rail relative shrink-0 flex flex-col bg-background min-h-0 [&_.rail-body]:flex-1 [&_.rail-body]:min-h-0 [&_.rail-body]:pt-0 [&_.rail-body]:pb-0 [&_.rail-body]:ps-1 [&_.rail-body]:pe-1 border-e border-e-border overflow-visible">
+    <aside style={mobileRail ? undefined : { width: railWidth }} className="session-rail relative shrink-0 flex flex-col bg-background min-h-0 [&_.rail-body]:flex-1 [&_.rail-body]:min-h-0 [&_.rail-body]:pt-0 [&_.rail-body]:pb-0 [&_.rail-body]:ps-1 [&_.rail-body]:pe-1 overflow-visible">
       {!mobileRail && <div
         className="rail-resizer absolute -end-1 top-0 bottom-0 w-1.5 z-30 cursor-col-resize [&:hover]:bg-resizer-hover [&:active]:bg-resizer-hover"
         onPointerDown={onResizeRail}
       />}
-      {railHeader}
-      <div data-titlebar-drag className="rail-section-head @container flex items-center justify-between gap-2 shrink-0 pt-0 pe-2 pb-0.5 ps-3.25 select-none mac-titlebar:-mt-1">
-        <div className="rail-section-label min-w-0 truncate p-0 text-sm font-medium text-subtext">
-          {sidebarGrouping === "projects" ? m.projects_home_projects() : m.sidebar_chats()}
-        </div>
-        <div className="rail-section-actions flex shrink-0 items-center gap-1">
-          {sidebarGrouping === "projects" && <Tooltip interactive content={m.projects_home_new_project()} className="rounded-sm">
-            <IconButton size="small" className="text-subtext" aria-label={m.projects_home_new_project()} onClick={startNewProject}>
-              <FolderPlus size={16} className="text-subtext" />
-            </IconButton>
-          </Tooltip>}
-          <Button variant="ghost" size="small" className="px-2 font-normal text-subtext hover:text-text" aria-label={m.chat_panel_new_chat()} onClick={() => { void startNewTask(); }}>
-            <SquarePen size={14} aria-hidden="true" />
-            {/* Beside the new project button, a rail at its narrowest has room for the icon only. */}
-            <span className={sidebarGrouping === "projects" ? "@max-[16.5rem]:hidden" : "@max-[14.5rem]:hidden"}>{m.chat_panel_new_chat()}</span>
-          </Button>
+      {railHeader?.(<>
           {ownMachineVisible && <SidebarProjectFilter
             projects={sortedProjects}
             activity={projectActivity}
@@ -8057,6 +8049,23 @@ export function ChatPanel({
           }} workingPlace={workingPlace} onWorkingPlaceChange={(place) => {
             setWorkingPlace(place);
           }} />
+      </>)}
+      <div className="flex shrink-0 flex-col px-1 pt-1 pb-2">
+        <Button variant="ghost" className="h-9 justify-start gap-2.5 px-2.5 text-sm font-normal" onClick={() => { void startNewTask(); }}>
+          <SquarePen size={16} aria-hidden="true" />
+          {m.chat_panel_new_chat()}
+        </Button>
+      </div>
+      <div data-titlebar-drag className="rail-section-head flex items-center justify-between gap-2 shrink-0 pt-0 pe-2 pb-0.5 ps-3.25 select-none">
+        <div className="rail-section-label min-w-0 truncate p-0 text-sm font-medium text-subtext">
+          {sidebarGrouping === "projects" ? m.projects_home_projects() : m.sidebar_chats()}
+        </div>
+        <div className="rail-section-actions flex shrink-0 items-center gap-1">
+          {sidebarGrouping === "projects" && <Tooltip interactive content={m.projects_home_new_project()} className="rounded-sm">
+            <IconButton size="small" className="text-subtext" aria-label={m.projects_home_new_project()} onClick={startNewProject}>
+              <FolderPlus size={16} className="text-subtext" />
+            </IconButton>
+          </Tooltip>}
         </div>
       </div>
       <div className="relative flex-1 min-h-0"
@@ -8145,7 +8154,39 @@ export function ChatPanel({
     </aside>
   );
 
-  const headerClass = `chat-header flex items-center gap-2 py-0 px-4 bg-background shrink-0 h-12 mac-titlebar:h-titlebar relative z-4 w-full max-w-readable my-0 mx-auto [&::after]:content-[''] [&::after]:absolute [&::after]:top-full [&::after]:start-0 [&::after]:end-0 [&::after]:h-6 [&::after]:bg-[linear-gradient(to_bottom,_var(--base),_transparent)] [&::after]:pointer-events-none`;
+  const headerClass = `chat-header flex items-center gap-2 py-0 px-4 bg-background shrink-0 h-12 mac-titlebar:h-titlebar relative z-4 w-full [&::after]:content-[''] [&::after]:absolute [&::after]:top-full [&::after]:start-0 [&::after]:end-0 [&::after]:h-6 [&::after]:bg-[linear-gradient(to_bottom,_var(--base),_transparent)] [&::after]:pointer-events-none`;
+  const iconRailItems: { tab: SettingsTab; label: string; icon: React.ReactNode; active: boolean }[] = [
+    { tab: "agents", label: m.settings_page_harnesses(), icon: <Bot size={18} />, active: mainView === "agents" },
+    { tab: "compute", label: m.settings_page_compute(), icon: <Cpu size={18} />, active: mainView === "compute" || mainView === "openresearch" || mainView === "instances" },
+    { tab: "environment", label: m.settings_page_environment(), icon: <SquareTerminal size={18} />, active: mainView === "environment" },
+  ];
+  const iconRailSettingsActive = mainView !== "chat" && mainView !== "project" && !iconRailItems.some((item) => item.active);
+  const iconRailButton = "h-9 w-9 rounded-lg [&.active]:bg-panel [&.active]:text-text";
+  const iconRail = !embedded && !mobileRail && (
+    <nav aria-label={m.settings_page_settings()} className="icon-rail flex w-12 shrink-0 flex-col items-center gap-1 bg-background pb-2 mac-titlebar:pt-titlebar">
+      <div className="mac-titlebar-spacer -mb-1 flex h-12 shrink-0 items-center mac-titlebar:hidden">
+        {railOpen && onCollapseRail && <SidebarToggle open onClick={onCollapseRail} />}
+      </div>
+      <Tooltip interactive content={m.sidebar_chats()} className="rounded-lg">
+        <IconButton className={iconRailButton} active={mainView === "chat" || mainView === "project"} aria-label={m.sidebar_chats()} aria-pressed={mainView === "chat" || mainView === "project"} onClick={() => onSelectMainView("chat")}>
+          <House size={18} />
+        </IconButton>
+      </Tooltip>
+      {iconRailItems.map((item) => (
+        <Tooltip key={item.tab} interactive content={item.label} className="rounded-lg">
+          <IconButton className={iconRailButton} active={item.active} aria-label={item.label} aria-pressed={item.active} onMouseEnter={() => preloadSettingsTab(item.tab)} onFocus={() => preloadSettingsTab(item.tab)} onClick={() => onSelectMainView(item.tab)}>
+            {item.icon}
+          </IconButton>
+        </Tooltip>
+      ))}
+      <span className="flex-1" />
+      <Tooltip interactive content={m.settings_page_settings()} className="rounded-lg">
+        <IconButton className={iconRailButton} active={iconRailSettingsActive} aria-label={m.settings_page_settings()} aria-pressed={iconRailSettingsActive} onMouseEnter={preloadSettings} onFocus={preloadSettings} onClick={openSettings}>
+          <Settings size={18} />
+        </IconButton>
+      </Tooltip>
+    </nav>
+  );
   const displayedRail = mobileRail ? (
     <Dialog.Root open={railOpen} onOpenChange={(open) => { if (!open) onCloseMobileRail?.(); }}>
       <Dialog.Portal container={portalContainer}>
@@ -8169,6 +8210,7 @@ export function ChatPanel({
   if (mainView !== "chat") {
     return (
       <>
+        {iconRail}
         {displayedRail}
         <section inert={contentInert} className="chat-pane flex-1 min-w-0 flex flex-col bg-background min-h-0">
           {mainView === "project" && (!railOpen || mobileRail) && <div className="mac-titlebar-spacer flex h-12 mac-titlebar:h-titlebar shrink-0 items-center">{railClosedControls}</div>}
@@ -8185,6 +8227,7 @@ export function ChatPanel({
 
   return (
     <>
+      {iconRail}
       {displayedRail}
       <section inert={contentInert} data-side-chat={embedded || undefined} className="chat-pane relative flex-1 min-w-0 flex flex-col bg-background min-h-0">
         {/* Header — session title on the left, end-pane view switchers on the
@@ -8215,8 +8258,9 @@ export function ChatPanel({
                   })}
                 </nav>
               )}
+              {!embedded && <Folder size={16} className="shrink-0 text-subtext" aria-hidden="true" />}
               {activeSession.title?.trim() ? (
-                <PaperTitle variant="header" className="flex-initial" title={activeSession.title.trim()}>
+                <PaperTitle variant="header" className="flex-initial text-sm font-medium" title={activeSession.title.trim()}>
                   <TitleReveal
                     key={activeTitleReveal ?? "static"}
                     title={activeSession.title.trim()}
@@ -8225,7 +8269,7 @@ export function ChatPanel({
                 </PaperTitle>
               ) : busy ? <Spinner /> : null}
               {savesProject ? null : activeSession.pendingProject ? <PendingProjectMove session={activeSession} /> : (
-                <span className="min-w-0 truncate rounded-md border border-border bg-surface px-2.5 py-0.5 text-sm font-normal text-subtext" title={projectName}>
+                <span className="min-w-0 truncate text-sm font-normal text-subtext" title={projectName}>
                   {projectName}
                 </span>
               )}
@@ -8807,10 +8851,10 @@ export function ChatPanel({
             />
           )}
           {composerTop}
-          <div inert={connection !== null} className={`composer-frame flex flex-col min-h-0 rounded-xl bg-surface${connection ? " opacity-60" : ""}`} data-onboarding="composer">
-            <div className={`composer-box relative flex flex-col min-h-0 rounded-xl border ${bashMode && !asking ? "border-accent-amber" : "border-border"} bg-background shadow-control-subtle`}>
+          <div inert={connection !== null} className={`composer-frame flex flex-col min-h-0 rounded-(--radius-composer) bg-surface${connection ? " opacity-60" : ""}`} data-onboarding="composer">
+            <div className={`composer-box relative flex flex-col min-h-0 rounded-(--radius-composer) border ${bashMode && !asking ? "border-accent-amber" : "border-border-variant"} bg-surface-bright shadow-control-subtle`}>
               {draggingFiles && !asking && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent-blue-border bg-background/85 text-accent-blue-strong">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-(--radius-composer) border-2 border-dashed border-accent-blue-border bg-background/85 text-accent-blue-strong">
                   <Plus size={18} />
                   <span className="text-sm font-medium">{m.chat_drop_to_attach()}</span>
                 </div>
@@ -9194,6 +9238,7 @@ export function ChatPanel({
                     <Tooltip interactive content={m.chat_panel_stop()}>
                       <IconButton
                         className="send-btn"
+                        shape="circle"
                         variant="filled"
                         aria-label={m.chat_panel_stop()}
                         onClick={() => {
@@ -9219,6 +9264,7 @@ export function ChatPanel({
                     <Tooltip interactive content={bashMode ? m.chat_panel_run() : m.chat_panel_send()}>
                       <IconButton
                         className={`send-btn ${demoHintVisible && activeHarness?.agentReady ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
+                        shape="circle"
                         variant="primary"
                         aria-label={bashMode ? m.chat_panel_run() : m.chat_panel_send()}
                         onClick={() => void (bashMode ? runShell() : send())}
@@ -9229,7 +9275,7 @@ export function ChatPanel({
                               ((!draft.trim() || bareLitReview) && annotations.length === 0)
                         }
                       >
-                        <CornerDownLeft size={16} />
+                        <ArrowUp size={17} strokeWidth={2.25} />
                       </IconButton>
                     </Tooltip>
                   )}

@@ -10,6 +10,31 @@
   display: none;
 }
 
+.mac-titlebar .app > :is(.titlebar-banner, [role="alert"]) ~ .app-body .icon-rail {
+  padding-top: 0;
+}
+
+.icon-rail {
+  position: relative;
+}
+
+.icon-rail::after {
+  content: "";
+  position: absolute;
+  inset-block: 3rem 0;
+  inset-inline-end: 0;
+  width: 1px;
+  background: var(--border-variant);
+}
+
+.mac-titlebar .icon-rail::after {
+  inset-block-start: var(--spacing-titlebar);
+}
+
+.mac-titlebar .app > :is(.titlebar-banner, [role="alert"]) ~ .app-body .icon-rail::after {
+  inset-block-start: 0;
+}
+
 /* The room the macOS traffic lights take. Fullscreen hides them, and the sidebar toggle moves into their place. */
 :root {
   --titlebar-lights: 5.125rem;
@@ -472,12 +497,17 @@
   padding-inline-end: 14.25rem;
 }
 
-.workspace-card-visible > .chat-pane {
+.workspace-card-visible > .chat-pane > :is(.chat-thread, .chat-empty) {
   padding-inline-end: 16rem;
 }
 
+.workspace-card-visible > .chat-pane > .composer {
+  inset-inline-end: 8rem;
+  max-width: min(var(--container-readable), 100% - 16rem);
+}
+
 .workspace-card-visible > .chat-pane .chat-header {
-  padding-inline-end: 1rem;
+  padding-inline-end: 17rem;
 }
 
 .workspace-card-visible .workspace-tools {
@@ -574,25 +604,31 @@
   input, textarea, select { font-size: 16px; }
 }
 
+.session-rail,
+.icon-rail {
+  --base: var(--sidebar);
+}
+
 /* Lines in the sidebar tint what is under them, so they match over the window material and off it. */
-.session-rail {
+.session-rail,
+.icon-rail {
   --border: var(--material-border);
   --border-variant: var(--material-border-variant);
 }
 
 /* The desktop app's window material shows through the sidebar. */
-.window-material:has(.app-body > .session-rail),
-.window-material:has(.app-body > .session-rail) body {
+.window-material:has(.app-body > :is(.session-rail, .icon-rail)),
+.window-material:has(.app-body > :is(.session-rail, .icon-rail)) body {
   background: transparent;
 }
 
 /* A veil toward white (light) or black (dark) over the material. */
-.window-material .app-body > .session-rail {
+.window-material .app-body > :is(.session-rail, .icon-rail) {
   background: var(--material-veil);
 }
 
 /* Hover and selection fills tint the material like a native sidebar's. */
-.window-material :is(.app-body > .session-rail, .titlebar-sidebar-toggle) {
+.window-material :is(.app-body > .session-rail, .app-body > .icon-rail, .titlebar-sidebar-toggle) {
   --surface: var(--material-hover);
   --panel: var(--material-selected);
 }

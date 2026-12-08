@@ -9,7 +9,7 @@ import { statusLabel } from "./StatusBadge";
 
 import { TARGET_LABELS } from "../computeTargets";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FlaskConical, HelpCircle, FolderOpen, Package, GitBranch, Cpu, MessagesSquare, Plus, Search, Terminal } from "lucide-react";
+import { ChevronDown, ChevronRight, FlaskConical, HelpCircle, FolderOpen, Globe, Package, GitBranch, Cpu, MessagesSquare, Plus, Search, Terminal } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { countChanges, parseDiffFiles } from "./GitDiff";
@@ -25,13 +25,13 @@ import { formatForDisplay } from "@tanstack/react-hotkeys";
 import { appHotkeys } from "../hotkeys";
 import { navigateKeyboardList, navigateKeyboardRow } from "../keyboardNavigation";
 
-export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, rightOffset, activeView, projectId, onCompute, sessionId, busy, onChanges, onFiles, onTerminal, findOpen, onFind, onArtifacts, onExperiments, onSideChat, sessions, onSelectSideChat, onOpenDelegate }: {
+export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, rightOffset, activeView, projectId, onCompute, sessionId, busy, onChanges, onFiles, onTerminal, onBrowser, findOpen, onFind, onArtifacts, onExperiments, onSideChat, sessions, onSelectSideChat, onOpenDelegate }: {
   expanded: boolean;
   experiments: Experiment[];
   runs: Run[];
   onOpenExperiment: (id: string, runId: string) => void;
   rightOffset?: number;
-  activeView: "files" | "artifacts" | "experiments" | "terminal" | null;
+  activeView: "files" | "artifacts" | "experiments" | "terminal" | "browser" | null;
   projectId: string;
   onCompute: () => void;
   sessionId: string | null;
@@ -39,6 +39,7 @@ export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, 
   onChanges: () => void;
   onFiles: () => void;
   onTerminal: () => void;
+  onBrowser: () => void;
   findOpen: boolean;
   onFind: () => void;
   onArtifacts: () => void;
@@ -66,9 +67,10 @@ export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, 
     { id: "artifacts", label: m.app_artifacts(), Icon: Package, onClick: onArtifacts, shortcut: appHotkeys["artifacts.open"].hotkey },
     { id: "experiments", label: m.app_experiments(), Icon: FlaskConical, onClick: onExperiments, shortcut: appHotkeys["experiments.open"].hotkey },
     { id: "terminal", label: m.workspace_terminal(), Icon: Terminal, onClick: onTerminal, shortcut: appHotkeys["terminal.open"].hotkey },
+    { id: "browser", label: m.workspace_browser(), Icon: Globe, onClick: onBrowser, shortcut: undefined },
   ] as const).map((item) => ({
     ...item,
-    onClick: opened(item.id, item.onClick),
+    onClick: item.id === "browser" ? item.onClick : opened(item.id, item.onClick),
     pressed: item.id === "search" ? findOpen : activeView === item.id,
     ariaShortcut: typeof item.shortcut === "string" ? `${item.shortcut.replace("Mod+", "Meta+")} ${item.shortcut.replace("Mod+", "Control+")}` : undefined,
   }));
@@ -87,7 +89,7 @@ export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, 
       {!expanded ? (
         <nav aria-label={m.workspace_tools_heading()} onKeyDown={navigateKeyboardRow} className="flex items-center justify-end gap-1">
           {items.map(({ id, label, Icon, onClick, shortcut, ariaShortcut, pressed }) => (
-            <IconButton key={id} data-keyboard-horizontal-item active={pressed} className="text-text" data-tip={shortcut ? `${label} (${formatForDisplay(shortcut)})` : label} data-tip-align={id === "terminal" ? "end" : undefined} aria-label={label} aria-keyshortcuts={ariaShortcut} aria-pressed={pressed} onClick={onClick}>
+            <IconButton key={id} data-keyboard-horizontal-item active={pressed} className="text-text" data-tip={shortcut ? `${label} (${formatForDisplay(shortcut)})` : label} data-tip-align={id === "browser" ? "end" : undefined} aria-label={label} aria-keyshortcuts={ariaShortcut} aria-pressed={pressed} onClick={onClick}>
               <Icon size={16} />
             </IconButton>
           ))}
@@ -96,7 +98,7 @@ export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, 
       ) : (
         <nav data-keyboard-list aria-label={m.workspace_tools_heading()} onKeyDown={navigateKeyboardList} className="workspace-tools-card flex w-60 flex-col gap-0.5 rounded-xl border border-border bg-background px-1.5 py-2 shadow-control-subtle">
           <h2 className="m-0 px-2 pt-1 pb-2 text-sm font-normal text-subtext">{m.workspace_tools_heading()}</h2>
-          {items.filter((item) => item.id !== "files" && item.id !== "terminal").map(({ id, label: itemLabel, Icon, onClick, shortcut, ariaShortcut }) => (
+          {items.filter((item) => item.id !== "files" && item.id !== "terminal" && item.id !== "browser").map(({ id, label: itemLabel, Icon, onClick, shortcut, ariaShortcut }) => (
             <MenuItem key={id} data-keyboard-item className="min-h-7 py-1"
               data-onboarding={id === "artifacts" ? "nav-artifacts" : undefined}
               data-tip={shortcut ? formatForDisplay(shortcut) : undefined}
@@ -117,7 +119,7 @@ export function WorkspaceTools({ expanded, experiments, runs, onOpenExperiment, 
           </MenuItem>
           <div className="mt-2 border-t border-border/50 pt-3">
             <h2 className="m-0 px-2 pt-1 pb-2 text-sm font-normal text-subtext">{m.workspace_this_worktree()}</h2>
-            {items.filter((item) => item.id === "files" || item.id === "terminal").map(({ id, label, Icon, onClick, shortcut, ariaShortcut }) => (
+            {items.filter((item) => item.id === "files" || item.id === "terminal" || item.id === "browser").map(({ id, label, Icon, onClick, shortcut, ariaShortcut }) => (
               <MenuItem key={id} data-keyboard-item className="min-h-7 py-1" data-tip={shortcut ? formatForDisplay(shortcut) : undefined} aria-label={label} aria-keyshortcuts={ariaShortcut} onClick={onClick}>
                 <span className="flex items-center gap-4"><Icon size={16} />{label}</span>
               </MenuItem>

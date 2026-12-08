@@ -841,6 +841,166 @@ mod imp {
         CopyScreenshot,
         #[cfg(target_os = "macos")]
         ScreenshotCopied(Result<(), String>),
+        #[cfg(not(target_os = "linux"))]
+        Browser(BrowserRequest),
+        #[cfg(not(target_os = "linux"))]
+        BrowserState(BrowserState),
+        #[cfg(not(target_os = "linux"))]
+        BrowserReset,
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[derive(serde::Deserialize)]
+    struct BrowserRequest {
+        op: String,
+        id: String,
+        url: Option<String>,
+        x: Option<f64>,
+        y: Option<f64>,
+        width: Option<f64>,
+        height: Option<f64>,
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[derive(Default, serde::Serialize)]
+    struct BrowserState {
+        id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        loading: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn browsable(url: &str) -> bool {
+        url.starts_with("http://") || url.starts_with("https://")
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn browse(
+        window: &Window,
+        browsers: &mut HashMap<String, WebView>,
+        request: BrowserRequest,
+        proxy: &tao::event_loop::EventLoopProxy<UserEvent>,
+    ) {
+        let BrowserRequest {
+            op,
+            id,
+            url,
+            x,
+            y,
+            width,
+            height,
+        } = request;
+        let fail = |error: String| {
+            let _ = proxy.send_event(UserEvent::BrowserState(BrowserState {
+                id: id.clone(),
+                loading: Some(false),
+                error: Some(error),
+                ..Default::default()
+            }));
+        };
+        let result = match (op.as_str(), browsers.get(&id)) {
+            ("show", view) => {
+                let (Some(x), Some(y), Some(width), Some(height)) = (x, y, width, height) else {
+                    return;
+                };
+                let bounds = wry::Rect {
+                    position: wry::dpi::LogicalPosition::new(x, y).into(),
+                    size: wry::dpi::LogicalSize::new(width, height).into(),
+                };
+                match view {
+                    Some(view) => view
+                        .set_bounds(bounds)
+                        .and_then(|()| view.set_visible(true)),
+                    None => {
+                        let Some(url) = url.filter(|url| browsable(url)) else {
+                            return;
+                        };
+                        let state = |state: BrowserState| {
+                            let proxy = proxy.clone();
+                            let id = id.clone();
+                            move |update: fn(&mut BrowserState, String), value: String| {
+                                let mut next = BrowserState {
+                                    id: id.clone(),
+                                    loading: state.loading,
+                                    ..Default::default()
+                                };
+                                update(&mut next, value);
+                                let _ = proxy.send_event(UserEvent::BrowserState(next));
+                            }
+                        };
+                        let titled = state(BrowserState::default());
+                        let started = state(BrowserState {
+                            loading: Some(true),
+                            ..Default::default()
+                        });
+                        let finished = state(BrowserState {
+                            loading: Some(false),
+                            ..Default::default()
+                        });
+                        let opened = {
+                            let proxy = proxy.clone();
+                            let id = id.clone();
+                            move |url: String| {
+                                let _ = proxy.send_event(UserEvent::Browser(BrowserRequest {
+                                    op: "navigate".into(),
+                                    id: id.clone(),
+                                    url: Some(url),
+                                    x: None,
+                                    y: None,
+                                    width: None,
+                                    height: None,
+                                }));
+                            }
+                        };
+                        WebViewBuilder::new()
+                            .with_url(&url)
+                            .with_bounds(bounds)
+                            .with_navigation_handler(|url| !url.starts_with("file:"))
+                            .with_new_window_req_handler(move |url, _features| {
+                                opened(url);
+                                NewWindowResponse::Deny
+                            })
+                            .with_document_title_changed_handler(move |title| {
+                                titled(|state, title| state.title = Some(title), title)
+                            })
+                            .with_on_page_load_handler(move |event, url| {
+                                let set = |state: &mut BrowserState, url| state.url = Some(url);
+                                match event {
+                                    PageLoadEvent::Started => started(set, url),
+                                    PageLoadEvent::Finished => finished(set, url),
+                                }
+                            })
+                            .build_as_child(window)
+                            .map(|view| {
+                                browsers.insert(id.clone(), view);
+                            })
+                    }
+                }
+            }
+            ("hide", Some(view)) => view.set_visible(false),
+            ("navigate", Some(view)) => match url.filter(|url| browsable(url)) {
+                Some(url) => view.load_url(&url),
+                None => return,
+            },
+            ("back", Some(view)) => view.evaluate_script("history.back()"),
+            ("forward", Some(view)) => view.evaluate_script("history.forward()"),
+            ("reload", Some(view)) => view.reload(),
+            ("close", Some(_)) => {
+                browsers.remove(&id);
+                return;
+            }
+            _ => return,
+        };
+        if let Err(error) = result {
+            eprintln!("openresearch app: browser {op} failed: {error}");
+            fail(format!("The page could not be shown: {error}"));
+        }
     }
 
     #[derive(Clone, Copy)]
@@ -1065,6 +1225,8 @@ mod imp {
                 move |event, url| {
                     if matches!(event, PageLoadEvent::Started) {
                         page_ready.set(false);
+                        #[cfg(not(target_os = "linux"))]
+                        let _ = proxy.send_event(UserEvent::BrowserReset);
                     }
                     if !matches!(event, PageLoadEvent::Finished) {
                         return;
@@ -1093,13 +1255,28 @@ mod imp {
         let builder = builder.with_ipc_handler({
             #[cfg(not(target_os = "linux"))]
             let window = window.clone();
-            #[cfg(target_os = "macos")]
+            #[cfg(not(target_os = "linux"))]
             let origin = origin.clone();
             let proxy = event_loop.create_proxy();
             move |request| {
                 let message = request.body().as_str();
-                #[cfg(target_os = "macos")]
+                #[cfg(not(target_os = "linux"))]
                 let from_dashboard = super::is_dashboard_url(&request.uri().to_string(), &origin);
+                #[cfg(not(target_os = "linux"))]
+                if let Some(request) = message.strip_prefix("browser:") {
+                    if !from_dashboard {
+                        return;
+                    }
+                    match serde_json::from_str(request) {
+                        Ok(request) => {
+                            let _ = proxy.send_event(UserEvent::Browser(request));
+                        }
+                        Err(error) => {
+                            eprintln!("openresearch app: invalid browser request: {error}")
+                        }
+                    }
+                    return;
+                }
                 match message {
                     "page-zoom:sync" => {
                         let _ = proxy.send_event(UserEvent::SyncZoom);
@@ -1222,6 +1399,8 @@ mod imp {
         };
         #[cfg(windows)]
         let builder = builder.with_initialization_script("window.__ORX_WIN_TITLEBAR__ = true;");
+        #[cfg(not(target_os = "linux"))]
+        let builder = builder.with_initialization_script("window.__ORX_BROWSER__ = true;");
         let builder = if material {
             builder.with_initialization_script("window.__ORX_WINDOW_MATERIAL__ = true;")
         } else {
@@ -1294,7 +1473,23 @@ mod imp {
         let mut page_maximized = false;
         #[cfg(target_os = "macos")]
         let mut page_fullscreen = false;
+        #[cfg(not(target_os = "linux"))]
+        let mut browsers: HashMap<String, WebView> = HashMap::new();
         event_loop.run(move |event, _, control_flow| match event {
+            #[cfg(not(target_os = "linux"))]
+            Event::UserEvent(UserEvent::Browser(request)) if matches!(quit, Quit::No) => {
+                browse(&window, &mut browsers, request, &proxy);
+            }
+            #[cfg(not(target_os = "linux"))]
+            Event::UserEvent(UserEvent::BrowserState(state)) => {
+                if let Ok(state) = serde_json::to_string(&state) {
+                    let _ = webview.evaluate_script(&format!(
+                        "window.dispatchEvent(new CustomEvent('orx:browser', {{ detail: {state} }}));"
+                    ));
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            Event::UserEvent(UserEvent::BrowserReset) => browsers.clear(),
             Event::NewEvents(StartCause::Init) => {
                 *control_flow = ControlFlow::Wait;
                 #[cfg(target_os = "macos")]

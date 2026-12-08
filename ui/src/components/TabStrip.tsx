@@ -105,7 +105,7 @@ export function TabStrip({ activeKey, children }: { activeKey: string; children:
           strip.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? strip.clientWidth : 1);
         }}
       >
-        <div className="flex items-end w-max">{children}</div>
+        <div className="flex items-center gap-1 w-max">{children}</div>
       </div>
       {overflowing && (
         <div

@@ -104,6 +104,10 @@ pub enum Pane {
     Side {
         session_id: Option<String>,
     },
+    Browser {
+        id: String,
+        url: String,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -191,6 +195,10 @@ impl Pane {
                 spawn_part_id,
             } => nonempty(session_id) && nonempty(spawn_part_id),
             Self::Side { session_id } => session_id.as_ref().is_none_or(nonempty),
+            Self::Browser { id, url } => {
+                nonempty(id)
+                    && (url.is_empty() || url.starts_with("http://") || url.starts_with("https://"))
+            }
         }
     }
 }

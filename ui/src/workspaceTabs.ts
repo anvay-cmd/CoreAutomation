@@ -10,6 +10,7 @@ export function tabPane(tab: RightTab, runId?: string | null): Pane {
   if ("kind" in tab) {
     if (tab.kind === "plan") return { kind: "plan", sessionId: tab.sessionId, promptId: tab.promptId };
     if (tab.kind === "side") return { kind: "side", sessionId: tab.sessionId };
+    if (tab.kind === "browser") return { kind: "browser", id: tab.tabId, url: tab.url };
     return { kind: "subagent", sessionId: tab.sessionId, spawnPartId: tab.spawnPartId };
   }
   if ("path" in tab) return { kind: "file", path: tab.path, source: tab.source, sessionId: tab.sessionId, ref: tab.ref, line: tab.line, branchLabel: tab.branchLabel };
@@ -26,6 +27,7 @@ export function paneTab(pane: Pane): RightTab {
     case "plan": return { kind: "plan", sessionId: pane.sessionId, promptId: pane.promptId, plan: "" };
     case "subagent": return { kind: "subagent", sessionId: pane.sessionId, spawnPartId: pane.spawnPartId };
     case "side": return { kind: "side", sessionId: pane.sessionId };
+    case "browser": return { kind: "browser", tabId: pane.id, url: pane.url };
   }
 }
 
@@ -35,7 +37,7 @@ export function rememberWorkspace(state: RightPaneSessionState, scroll: TaskWork
   if (state.terminalTabOpen) home.push("terminal");
   if (state.artifactsTabOpen) home.push("artifacts");
   if (state.experimentsTabOpen) home.push("experiments");
-  const content = [...state.expTabs, ...state.fileTabs, ...state.planTabs, ...state.subagentTabs, ...state.sideTabs, ...state.codeTabs];
+  const content = [...state.expTabs, ...state.fileTabs, ...state.planTabs, ...state.subagentTabs, ...state.sideTabs, ...state.browserTabs, ...state.codeTabs];
   const byKey = new Map(content.map((tab) => [rightTabKey(tab), tab]));
   const ordered = state.contentTabOrder.flatMap((key) => { const tab = byKey.get(key); return tab ? [tab] : []; });
   const activeKey = rightTabKey(state.rightTab);
@@ -61,7 +63,7 @@ export function restoreWorkspace(saved: TaskWorkspace | undefined, pane: Pane | 
   if (pane) {
     const index = tabs.findIndex((item) => rightTabKey(paneTab(item)) === rightTabKey(paneTab(pane)));
     if (index === -1) tabs.push(pane);
-    else tabs[index] = pane;
+    else if (pane.kind !== "browser") tabs[index] = pane;
   }
   for (const item of tabs) {
     const tab = paneTab(item);
@@ -77,6 +79,7 @@ export function restoreWorkspace(saved: TaskWorkspace | undefined, pane: Pane | 
     else if ("kind" in tab) {
       if (tab.kind === "plan") state.planTabs.push(tab);
       else if (tab.kind === "side") state.sideTabs.push(tab);
+      else if (tab.kind === "browser") state.browserTabs.push(tab);
       else state.subagentTabs.push(tab);
     } else state.expTabs.push(tab);
     state.contentTabOrder.push(rightTabKey(tab));
@@ -151,6 +154,12 @@ export interface SideChatViewDef {
   sessionId: string | null;
 }
 
+export interface BrowserTabDef {
+  kind: "browser";
+  tabId: string;
+  url: string;
+}
+
 export interface CodeTabDef {
   code: true;
   experimentId: string;
@@ -171,6 +180,7 @@ export type RightTab =
   | PlanViewDef
   | SubagentViewDef
   | SideChatViewDef
+  | BrowserTabDef
   | CodeTabDef;
 
 export type ContentTab = Exclude<RightTab, string>;
@@ -180,6 +190,7 @@ export function rightTabKey(tab: RightTab): string {
   if ("code" in tab) return `code:${tab.branch}`;
   if ("kind" in tab) {
     if (tab.kind === "plan") return `plan:${tab.promptId}`;
+    if (tab.kind === "browser") return `browser:${tab.tabId}`;
     return tab.kind === "side" ? `side:${tab.sessionId ?? "draft"}` : `subagent:${tab.spawnPartId}`;
   }
   if ("path" in tab) return `file:${fileTabKey(tab)}`;
@@ -208,6 +219,7 @@ export interface RightPaneSessionState {
   planTabs: PlanViewDef[];
   subagentTabs: SubagentViewDef[];
   sideTabs: SideChatViewDef[];
+  browserTabs: BrowserTabDef[];
   codeTabs: CodeTabDef[];
   contentTabOrder: string[];
   previewTab: RightTab | null;
@@ -237,6 +249,7 @@ export function initialRightPaneSessionState(
     planTabs: [],
     subagentTabs: [],
     sideTabs: [],
+    browserTabs: [],
     codeTabs: [],
     contentTabOrder: [],
     previewTab: null,
@@ -270,7 +283,7 @@ export function applyPane(state: RightPaneSessionState, pane: Pane | undefined):
   if (!pane) return state;
   const tab = paneTab(pane);
   const key = rightTabKey(tab);
-  const existing = [...state.expTabs, ...state.fileTabs, ...state.codeTabs, ...state.planTabs, ...state.subagentTabs, ...state.sideTabs].find((item) => rightTabKey(item) === key);
+  const existing = [...state.expTabs, ...state.fileTabs, ...state.codeTabs, ...state.planTabs, ...state.subagentTabs, ...state.sideTabs, ...state.browserTabs].find((item) => rightTabKey(item) === key);
   const update = <T extends ContentTab>(tabs: T[], target: T): T[] => {
     const index = tabs.findIndex((item) => rightTabKey(item) === key);
     if (index < 0) return [...tabs, target];
@@ -289,6 +302,7 @@ export function applyPane(state: RightPaneSessionState, pane: Pane | undefined):
     else if ("code" in tab) next.codeTabs = update(state.codeTabs, { ...tab, toggled: existing && "code" in existing ? existing.toggled : tab.toggled });
     else if (tab.kind === "plan") next.planTabs = update(state.planTabs, tab);
     else if (tab.kind === "side") next.sideTabs = update(state.sideTabs, tab);
+    else if (tab.kind === "browser") next.browserTabs = update(state.browserTabs, existing && "kind" in existing && existing.kind === "browser" ? existing : tab);
     else next.subagentTabs = update(state.subagentTabs, tab);
     if (!state.contentTabOrder.includes(key)) next.contentTabOrder = [...state.contentTabOrder, key];
   }

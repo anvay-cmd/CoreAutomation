@@ -5,7 +5,8 @@ export type Pane =
   | { kind: "code"; experimentId: string; branch: string; view: "files" | "changes" }
   | { kind: "plan"; sessionId: string; promptId: string }
   | { kind: "subagent"; sessionId: string; spawnPartId: string }
-  | { kind: "side"; sessionId: string | null };
+  | { kind: "side"; sessionId: string | null }
+  | { kind: "browser"; id: string; url: string };
 
 export interface TaskWorkspace {
   tabs: Pane[];
@@ -85,6 +86,9 @@ export function parsePane(value: unknown): Pane | undefined {
       break;
     case "side":
       if (only("kind", "sessionId") && (value.sessionId === null || nonempty(value.sessionId))) return { kind: "side", sessionId: value.sessionId };
+      break;
+    case "browser":
+      if (only("kind", "id", "url") && nonempty(value.id) && typeof value.url === "string") return { kind: "browser", id: value.id, url: value.url };
   }
 }
 

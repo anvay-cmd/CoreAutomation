@@ -566,7 +566,7 @@ export function RuntimeRoot() {
     const remote = runtime?.kind === "ssh";
     setFavicon(remote);
     if (remote && !everConnected.current) {
-      document.title = "OpenResearch";
+      document.title = "OpenScientist";
     }
   }, [runtime]);
 

@@ -21,7 +21,7 @@ function command(hotkey: AppHotkey, options: { checked?: boolean; macOnly?: bool
 }
 
 const appMenu: AppMenu[] = [
-  { id: "app", label: "OpenResearch", macOnly: true, items: [
+  { id: "app", label: "OpenScientist", macOnly: true, items: [
     { kind: "native", name: "about" },
     { kind: "separator" },
     command(appHotkeys["settings.open"]),

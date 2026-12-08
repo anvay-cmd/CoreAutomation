@@ -33,7 +33,7 @@ pub mod macos_app;
 #[cfg(windows)]
 pub(crate) mod windows;
 
-pub const REPO_URL: &str = "https://github.com/alphaXiv/OpenResearch";
+pub const REPO_URL: &str = "https://github.com/anvay-cmd/CoreAutomation";
 
 pub const APP_NAME: &str = "openresearch-cli";
 

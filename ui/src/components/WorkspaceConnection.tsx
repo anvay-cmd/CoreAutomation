@@ -163,7 +163,7 @@ function MachineOverflowMenu({
                 <Menu.Group>
                   <Menu.GroupLabel className="px-2 pt-1 pb-1 text-xs text-muted">
                     <span className="block truncate" dir="ltr">{address}</span>
-                    {version && <span className="block truncate">OpenResearch {ltr(version)}</span>}
+                    {version && <span className="block truncate">OpenScientist {ltr(version)}</span>}
                   </Menu.GroupLabel>
                 </Menu.Group>
                 <Menu.Separator className="my-1 border-t border-border-variant" />
@@ -308,7 +308,7 @@ function CornerConnectionMenu({ runtime, corner }: { runtime: RuntimeInfo; corne
                         {runtime.session.user ? `${runtime.session.user}@${runtime.session.host}` : runtime.session.host}
                       </span>
                       <span className="block truncate">
-                        OpenResearch {ltr(runtime.session.buildId ?? runtime.session.version ?? runtime.version)}
+                        OpenScientist {ltr(runtime.session.buildId ?? runtime.session.version ?? runtime.version)}
                       </span>
                     </Menu.GroupLabel>
                     {canUpdate(runtime.session) && (

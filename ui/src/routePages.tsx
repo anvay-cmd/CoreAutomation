@@ -92,7 +92,7 @@ export function ProjectsPage() {
   const retry = () => { void projectsQuery.refetch(); void stateQuery.refetch(); };
   const { status } = useUpdateStatus(runtime.kind === "local");
   useEffect(() => {
-    document.title = "OpenResearch";
+    document.title = "OpenScientist";
   }, []);
   const openProject = (projectId: string) => void navigate({ to: "/projects/$projectId", params: { projectId } });
 
