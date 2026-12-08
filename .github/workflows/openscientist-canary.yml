@@ -1,4 +1,5 @@
 name: OpenScientist canary CLI
+run-name: OpenScientist canary CLI from ${{ github.sha }}
 
 on:
   workflow_dispatch:
